@@ -311,25 +311,7 @@ function tick() {
   if (keys.has('ShiftLeft')) move.y -= 1; // down
   // apply the camera's rotation to the movement vector so W always goes where you look
   move.applyEuler(camera.rotation);
-
-  // building collision: stop if camera position intersects a footprint
-  const camPos = camera.position;
-  let colliding = false;
-  for (const [h, ring] of data.buildings) {
-    if (ring.length < 3) continue;
-    let inside = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [xi, zi] = ring[i];
-      const [xj, zj] = ring[j];
-      if ((zi > camPos.z) !== (zj > camPos.z) &&
-          camPos.x < (xj - xi) * (camPos.z - zi) / (zj - zi) + xi)
-        inside = !inside;
-    }
-    if (inside) { colliding = true; break; }
-  }
-  if (!colliding) {
-    camera.position.addScaledVector(move, speed * dt);
-  }
+  camera.position.addScaledVector(move, speed * dt);
 
   // sun position orbits slowly
   const sunTheta = performance.now() / 3000;
