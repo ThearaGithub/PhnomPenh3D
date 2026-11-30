@@ -76,7 +76,7 @@ await Promise.all(
     const cx = i % tiles.cols;
     const cy = Math.floor(i / tiles.cols);
     const img = new Image();
-    img.src = `./data/tiles/${tiles.z}/${tiles.x0 + cx}_${tiles.y0 + cy}.png`;
+    img.src = `./data/tiles/${tiles.z}/${tiles.x0 + cx}_${tiles.y0 + cy}.jpg`;
     return img.decode().then(
       () => ctx.drawImage(img, cx * 256, cy * 256),
       () => {}

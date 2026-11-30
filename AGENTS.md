@@ -13,9 +13,10 @@ Live: https://thearagithub.github.io/PhnomPenh3D/ (GitHub Pages, `main`, repo ro
 - **`file://` does not load.** Must be served over HTTP.
 - Integrated GPU: keep draw calls and overdraw low. Buildings are merged into one mesh;
   do not add per-building meshes or shadow maps.
-- OSM raster tiles are pre-baked into `data/tiles/`. Nothing may hit
-  `tile.openstreetmap.org` at runtime.
-- OSM data is ODbL — the attribution line in the HUD and README stays.
+- OSM raster/satellite imagery is pre-baked into `data/tiles/` (Esri World Imagery,
+  z16). Nothing may hit a tile server at runtime.
+- Attribution must stay in the HUD: OSM contributors (ODbL) for the geometry,
+  Esri/Maxar/Earthstar Geographics for the imagery.
 
 ## Run and verify
 
@@ -41,14 +42,24 @@ agent-browser screenshot out.png --session <name>
   Check `agent-browser errors`; that is how the current bug presented.
 - Only re-run `node bake.js` / `node bake-tiles.js` when the raw data changes; the baked
   files are committed and the viewer never does that work at runtime.
+- **Alignment check outside the browser:** compose the 84 JPGs into a 3072×1792 bitmap,
+  project each `scene.json` ring into tile-pixel space using the same `MX`/`MZ`/`LAT0`/
+  `LON0` constants, stroke the rings, and see whether they sit on roofs. Perspective
+  screenshots are misleading here — parallax makes correctly placed buildings look
+  shifted. Last check: sub-pixel to ~2 px, i.e. OSM footprint accuracy, no projection bug.
 
 ## Data pipeline
 
 ```
 Overpass export  ->  data/city.json (11 MB, raw, out geom)
 node bake.js     ->  data/scene.json (1.7 MB, what the viewer loads)
-node bake-tiles.js -> data/tiles/ + data/tiles.json (84 z16 PNGs, 12x7 grid)
+node bake-tiles.js -> data/tiles/ + data/tiles.json (84 Esri satellite JPGs, 12x7, z16)
 ```
+
+- **ESRI MapServer path order is `/{z}/{y}/{x}`** — row before column. Using `{x}/{y}`
+  silently returns the same 2.5 KB grey placeholder for every tile (that is exactly what
+  happened before; the whole floor was blank grey while the code looked right). Check new
+  tiles by size/content variety, not by HTTP 200.
 
 `scene.json` shape: `{ lat0, lon0, mx, mz, buildings, roads, waters, parks, waterLines }`.
 
@@ -123,7 +134,8 @@ with line endings normalised, then load the live URL and re-check brightness/con
 | Feature | Status |
 | --- | --- |
 | OSM geometry, merged single-mesh city | working |
-| Map floor from baked tiles | working |
+| Satellite floor (Esri World Imagery z16) | working |
+| Footprint↔imagery alignment | verified, sub-pixel to ~2 px |
 | Five landmark primitives | working |
 | Fly + pointer-lock + touch controls | working |
 | Area filter (bake-time) | working and deployed |

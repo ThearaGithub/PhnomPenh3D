@@ -10,8 +10,8 @@ Desktop: WASD + click-to-look + Shift down / Ctrl fast.
 Mobile: drag to look + D-pad buttons (↑ ↓ ← →) + Ctrl for fast.
 
 Central Phnom Penh, rebuilt from real OpenStreetMap data and flyable in the browser.
-12,197 buildings and 4,371 road segments extruded at 1:1 scale, over the actual map
-tiles of the city — about 5.1 × 3.9 km, from RUPP east to the Tonle Sap river.
+12,195 buildings and 4,371 road segments extruded at 1:1 scale over Esri satellite
+imagery of the city — about 5.1 × 3.9 km, from RUPP east to the Tonle Sap river.
 
 No build step. three.js loads from a CDN.
 
@@ -45,7 +45,7 @@ You spawn at the Royal University of Phnom Penh, looking east toward the river.
 | --- | --- | --- |
 | fetch OSM data | Overpass query in `bake.js` header | `data/city.json` (11 MB) |
 | bake geometry | `node bake.js` | `data/scene.json` (1.7 MB) |
-| fetch map tiles | `node bake-tiles.js` | `data/tiles/` (84 tiles, z16) |
+| fetch satellite tiles | `node bake-tiles.js` | `data/tiles/` (84 tiles, z16) |
 | view | open `index.html` | — |
 
 Heights are not in the OSM data for ~96% of buildings, so `bake.js` derives them from
@@ -55,13 +55,11 @@ where present.
 ## Not done yet
 
 - Collision — the camera flies through buildings
-- Landmarks (Wat Phnom, Independence Monument, Central Market, Royal Palace)
 - Cars, traffic, night lighting
-- One oversized building polygon near the west edge needs an area filter
 
 ## Data
 
 Building/road geometry © [OpenStreetMap](https://www.openstreetmap.org/copyright)
 contributors, available under the [ODbL](https://opendatacommons.org/licenses/odbl/).
-Map tiles © OpenStreetMap contributors. Attribution is shown in the game HUD and must
-stay if you redistribute this.
+Satellite imagery © Esri, Maxar, Earthstar Geographics, fetched once by `bake-tiles.js`.
+Both attributions are shown in the game HUD and must stay if you redistribute this.

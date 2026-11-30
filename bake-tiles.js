@@ -27,7 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let y = y0; y <= y1; y++) {
       const file = path.join(dir, `${x}_${y}.jpg`);
       if (fs.existsSync(file) && fs.statSync(file).size > 500) { skipped++; continue; }
-      const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${Z}/${x}/${y}`;
+      // ESRI MapServer path order is /tile/{z}/{row=y}/{col=x}
+      const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${Z}/${y}/${x}`;
       try {
         const res = await fetch(url, { headers: { 'User-Agent': 'PhnomPenh3D/1.0 (local viewer)' } });
         if (!res.ok) { failed++; continue; }
