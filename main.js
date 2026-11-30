@@ -141,7 +141,10 @@ console.log('buildings:', data.buildings.length, 'verts:', city.geometry.attribu
 // ---------- fly camera ----------
 let yaw = -Math.PI / 2, pitch = -0.16;
 const keys = new Set();
-addEventListener('keydown', (e) => keys.add(e.code));
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') e.preventDefault();
+  keys.add(e.code);
+});
 addEventListener('keyup', (e) => keys.delete(e.code));
 
 renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
@@ -156,7 +159,7 @@ const dir = new THREE.Vector3();
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 420 : 90;
+  const speed = keys.has('ControlLeft') || keys.has('ControlRight') ? 420 : 90;
 
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
   dir.set(0, 0, 0);
@@ -164,8 +167,8 @@ function tick() {
   if (keys.has('KeyS')) dir.z += 1;
   if (keys.has('KeyA')) dir.x -= 1;
   if (keys.has('KeyD')) dir.x += 1;
-  if (keys.has('KeyE')) dir.y += 1;
-  if (keys.has('KeyQ')) dir.y -= 1;
+  if (keys.has('Space')) dir.y += 1;
+  if (keys.has('ShiftLeft')) dir.y -= 1;
   if (dir.lengthSq() > 0) {
     dir.normalize().applyEuler(camera.rotation);
     camera.position.addScaledVector(dir, speed * dt);

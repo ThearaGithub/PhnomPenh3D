@@ -22,8 +22,9 @@ python -m http.server 8123
 | Key | Action |
 | --- | --- |
 | `W A S D` | fly |
-| `Q` / `E` | down / up |
-| `Shift` | fast |
+| `Space` | up |
+| `Left Shift` | down |
+| `Ctrl` | fast |
 | click | capture mouse to look |
 | `Esc` | release mouse |
 
