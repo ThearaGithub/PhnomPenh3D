@@ -138,6 +138,54 @@ scene.add(city);
 geos.forEach((g) => g.dispose());
 console.log('buildings:', data.buildings.length, 'verts:', city.geometry.attributes.position.count);
 
+// ---------- landmarks (low‑poly primitives, metre positions) ----------
+const addLandmark = (geometry, material, lat, lon, scl) => {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(px(lon), scl, pz(lat));
+  m.scale.set(scl, scl, scl);
+  scene.add(m);
+};
+
+// Wat Phnom – temple on a hill
+addLandmark(
+  new THREE.BoxGeometry(80, 120, 80),
+  new THREE.MeshLambertMaterial({ color: 0xc9a67b, flatShading: true }),
+  11.5624, 104.9257, 1.2
+);
+// Independence Monument – naga stupa
+addLandmark(
+  new THREE.ConeGeometry(60, 140, 16),
+  new THREE.MeshLambertMaterial({ color: 0x8fbfc9, flatShading: true }),
+  11.5680, 104.9304, 1.2
+);
+// Central Market – dome
+addLandmark(
+  new THREE.OctahedronGeometry(90, 0),
+  new THREE.MeshLambertMaterial({ color: 0xffe5b4, flatShading: true }),
+  11.5613, 104.9304, 1.0
+);
+// Royal Palace – spires (two tapering boxes)
+const palace = new THREE.Group();
+const p1 = new THREE.Mesh(new THREE.BoxGeometry(70, 180, 70),
+  new THREE.MeshLambertMaterial({ color: 0x8fbfc9, flatShading: true }));
+p1.position.set(px(104.9350), 90, pz(11.5680));
+const p2 = new THREE.Mesh(new THREE.BoxGeometry(50, 120, 50),
+  new THREE.MeshLambertMaterial({ color: 0x8fbfc9, flatShading: true }));
+p2.position.set(px(104.9350), 60, pz(11.5680));
+p2.rotation.z = Math.PI / 4;
+palace.add(p1);
+palace.add(p2);
+palace.position.set(px(104.9350), 75, pz(11.5680));
+scene.add(palace);
+// Sisowath Quay – riverside (a long thin box following the river bend)
+addLandmark(
+  new THREE.BoxGeometry(400, 10, 20),
+  new THREE.MeshLambertMaterial({ color: 0x8fb9a8, flatShading: true }),
+  11.5580, 104.9400, 1.0
+);
+
+console.log('landmarks placed');
+
 // ---------- fly camera ----------
 let yaw = -Math.PI / 2, pitch = -0.16;
 const keys = new Set();
