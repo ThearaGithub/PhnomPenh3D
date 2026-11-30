@@ -284,7 +284,13 @@ const addTouch = () => {
 
 // --- keyboard (desktop + fallback) ---
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'Space') {
+    e.preventDefault();
+    camera.position.y += 90; // jump up fixed amount
+  }
+  if (e.code === 'ShiftLeft') {
+    camera.position.y -= 90; // crouch down fixed amount
+  }
   keys.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
