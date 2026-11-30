@@ -1,5 +1,7 @@
 # Phnom Penh 3D
 
+**Play it: https://thearagithub.github.io/PhnomPenh3D/**
+
 Central Phnom Penh, rebuilt from real OpenStreetMap data and flyable in the browser.
 12,197 buildings and 4,371 road segments extruded at 1:1 scale, over the actual map
 tiles of the city — about 5.1 × 3.9 km, from RUPP east to the Tonle Sap river.
