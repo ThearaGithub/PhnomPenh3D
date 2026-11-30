@@ -105,7 +105,7 @@ const apron = new THREE.Mesh(
   new THREE.MeshLambertMaterial({ color: 0xb9c6b4 })
 );
 apron.rotation.x = -Math.PI / 2;
-apron.position.y = 0;
+apron.position.y = -1;
 scene.add(apron);
 
 // ---------- buildings ----------

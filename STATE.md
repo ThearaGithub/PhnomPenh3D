@@ -78,6 +78,16 @@ facing east toward the river centre. Camera math lives at the top of `main.js`.
 - Landmarks: 5 low-poly shapes placed at metre positions.
 - One oversized slab still needs an area filter in .
 
+## Rendering (v6)
+
+- Touch controls: drag-to-look + on-screen D-pad (up/down/left/right) + Ctrl sprint.
+- Minecraft-style movement: WASD moves forward/back/left/right relative to camera yaw, Space up/Shift down.
+- Sky shader: gradient + orbiting sun + rotating cloud layer (uniform ).
+- Map floor = OSM raster tiles z16, 12×7 grid, aligned to the real tile grid.
+- Landmarks: 5 low-poly shapes placed at metre positions.
+- Black-screen bug fixed: added missing  uniform to sky ShaderMaterial.
+- One oversized slab still needs an area filter in .
+
 ## Known issues
 
 - One oversized white slab near the start camera position — a building polygon that
