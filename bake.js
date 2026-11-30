@@ -72,10 +72,11 @@ for (const el of raw.elements || []) {
   const r = ring(el.geometry);
 
   if (t.building && r.length >= 4) {
-    if (area(r) < 8) continue;
-    buildings.push([Math.round(heightFor(t, area(r), el.id) * 10) / 10, r]);
+    const a = area(r);
+    if (a < 8 || a > 20000) continue; // drop tiny & oversized slabs
+    buildings.push([Math.round(heightFor(t, a, el.id) * 10) / 10, r]);
     continue;
-  }
+}
 
   if (t.highway && r.length >= 2) {
     const w = ROAD_WIDTH[t.highway] || 5;
