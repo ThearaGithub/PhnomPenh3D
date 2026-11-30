@@ -1,5 +1,5 @@
-// Download OSM map tiles covering the scene bbox -> data/tiles/{z}/{x}/{y}.png
-// Personal/local use only. OSM tile policy: see https://operations.osmfoundation.org/policies/tiles/
+// Download ESRI World Imagery tiles covering the scene bbox -> data/tiles/{z}/{x}/{y}.jpg
+// Free tier, requires attribution: "Tiles © Esri" -- see https://www.arcgis.com/en/home/search.html
 const fs = require('fs');
 const path = require('path');
 
@@ -25,9 +25,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let got = 0, skipped = 0, failed = 0;
   for (let x = x0; x <= x1; x++) {
     for (let y = y0; y <= y1; y++) {
-      const file = path.join(dir, `${x}_${y}.png`);
+      const file = path.join(dir, `${x}_${y}.jpg`);
       if (fs.existsSync(file) && fs.statSync(file).size > 500) { skipped++; continue; }
-      const url = `https://tile.openstreetmap.org/${Z}/${x}/${y}.png`;
+      const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${Z}/${x}/${y}`;
       try {
         const res = await fetch(url, { headers: { 'User-Agent': 'PhnomPenh3D/1.0 (local viewer)' } });
         if (!res.ok) { failed++; continue; }
