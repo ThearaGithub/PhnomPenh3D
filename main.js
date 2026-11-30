@@ -189,25 +189,113 @@ console.log('landmarks placed');
 // ---------- fly camera ----------
 let yaw = -Math.PI / 2, pitch = -0.16;
 const keys = new Set();
-addEventListener('keydown', (e) => {
-  if (e.code === 'Space') e.preventDefault();
-  keys.add(e.code);
-});
-addEventListener('keyup', (e) => keys.delete(e.code));
+let touchId = null;
+const drag = { start: { x: 0, y: 0 }, delta: { x: 0, y: 0 } };
 
+// --- pointer lock (desktop) ---
 renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   yaw -= e.movementX * 0.0022;
   pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
 });
+addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== renderer.domElement) {
+    // pointer unlocked — fall back to touch controls
+    document.body.style.userSelect = 'none';
+  } else {
+    document.body.style.userSelect = 'auto';
+  }
+});
+
+// --- touch (mobile) ---
+const addTouch = () => {
+  const dpad = document.createElement('div');
+  dpad.style.position = 'absolute';
+  dpad.style.bottom = '120px';
+  dpad.style.left = 'calc(50% - 80px)';
+  dpad.style.width = '160px';
+  dpad.style.height = '160px';
+  dpad.style.background = 'rgba(10,12,14,.7)';
+  dpad.style.borderRadius = '50%';
+  dpad.style.touchAction = 'none';
+  dpad.style.userSelect = 'none';
+  dpad.style.transition = 'opacity .2s';
+  // up
+  const du = document.createElement('div');
+  du.style.position = 'absolute';
+  du.style.top = '4px';
+  du.style.left = '80px';
+  du.style.width = '40px';
+  du.style.height = '40px';
+  du.style.background = 'rgba(255,255,255,.3)';
+  du.style.borderRadius = '50';
+  du.onmousedown = du.ontouchstart = (e) => { e.preventDefault(); dir.z -= 1; };
+  du.onmouseup = du.onmouseout = du.onmouseleave = () => { dir.z += 1; };
+  dpad.append(du);
+  // down
+  const dd = du.cloneNode(true);
+  dd.style.top = 'unset';
+  dd.style.bottom = '4px';
+  dd.style.left = '80px';
+  dd.onmousedown = dd.ontouchstart = (e) => { e.preventDefault(); dir.z += 1; };
+  dd.onmouseup = dd.onmouseout = dd.onmouseleave = () => { dir.z -= 1; };
+  dpad.append(dd);
+  // left
+  const dl = du.cloneNode(true);
+  dl.style.top = '80px';
+  dl.style.left = '4px';
+  dl.onmousedown = dl.ontouchstart = (e) => { e.preventDefault(); dir.x -= 1; };
+  dl.onmouseup = dl.onmouseout = dl.onmouseleave = () => { dir.x += 1; };
+  dpad.append(dl);
+  // right
+  const dr = dl.cloneNode(true);
+  dr.style.top = '80px';
+  dr.style.left = 'unset';
+  dr.style.right = '4px';
+  dr.onmousedown = dr.ontouchstart = (e) => { e.preventDefault(); dir.x += 1; };
+  dr.onmouseup = dr.onmouseout = dr.onmouseleave = () => { dir.x -= 1; };
+  dpad.append(dr);
+  document.body.append(dpad);
+
+  // touch rotate
+  const onTouchStart = (e) => {
+    touchId = e.changedTouches ? e.changedTouches[0].identifier : null;
+    drag.start = { x: e.clientX, y: e.clientY };
+  };
+  const onTouchMove = (e) => {
+    if (touchId === null) return;
+    const t = e.changedTouches ? e.changedTouches.find(t => t.identifier === touchId) : null;
+    if (!t) return;
+    drag.delta.x = t.clientX - drag.start.x;
+    drag.delta.y = t.clientY - drag.start.y;
+    yaw -= drag.delta.x * 0.0022;
+    pitch = Math.max(-1.5, Math.min(1.5, pitch - drag.delta.y * 0.0022));
+    drag.start = { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = () => { touchId = null; };
+  addEventListener('touchstart', onTouchStart);
+  addEventListener('touchmove', onTouchMove);
+  addEventListener('touchend', onTouchEnd);
+  addEventListener('pointerup', onTouchEnd);
+  addEventListener('pointercancel', onTouchEnd);
+};
+
+// --- keyboard (desktop + fallback) ---
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') e.preventDefault();
+  keys.add(e.code);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+
+// --- fast / sprint ---
+const speed = (keys.has('ControlLeft') || keys.has('ControlRight')) ? 420 : 90;
 
 const clock = new THREE.Clock();
 const dir = new THREE.Vector3();
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  const speed = keys.has('ControlLeft') || keys.has('ControlRight') ? 420 : 90;
 
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
   dir.set(0, 0, 0);
