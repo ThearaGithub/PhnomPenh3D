@@ -5,6 +5,10 @@
 ### Landmarks now visible
 Wat Phnom, Independence Monument, Central Market dome, Royal Palace spires, and Sisowath Quay riverside are placed at metre positions throughout the city.
 
+### Touch controls
+Desktop: WASD + click-to-look + Shift down / Ctrl fast.
+Mobile: drag to look + D-pad buttons (↑ ↓ ← →) + Ctrl for fast.
+
 Central Phnom Penh, rebuilt from real OpenStreetMap data and flyable in the browser.
 12,197 buildings and 4,371 road segments extruded at 1:1 scale, over the actual map
 tiles of the city — about 5.1 × 3.9 km, from RUPP east to the Tonle Sap river.

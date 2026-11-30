@@ -42,7 +42,7 @@ facing east toward the river centre. Camera math lives at the top of `main.js`.
 
 ## Verified
 
-- Loads, renders, 12,197 buildings merged into one draw call. Landmarks added as 5 separate meshes.
+- Loads, renders, 12,197 buildings merged into one draw call. Landmarks added as 5 separate meshes. Touch controls added.
 - File served fine; screenshot confirms real street layout.
 - Fixes already in: colour variation per building, ordinary shophouse heights.
 
@@ -57,6 +57,14 @@ facing east toward the river centre. Camera math lives at the top of `main.js`.
 ## Rendering (v3)
 
 - Landmarks: 5 low-poly shapes (Wat Phnom, Independence Monument, Central Market dome, Royal Palace spires, Sisowath Quay riverside) placed at metre positions.
+- Map floor = OSM raster tiles z16, 12×7 grid, aligned to the real tile grid.
+- Sky gradient sphere follows the camera; daylight hemi + sun lighting.
+- Buildings are desaturated grey boxes; one oversized slab still needs an area filter.
+
+## Rendering (v4)
+
+- Landmarks: 5 low-poly shapes placed at metre positions.
+- Touch controls: drag-to-look + on-screen D-pad (up/down/left/right) + Ctrl sprint.
 - Map floor = OSM raster tiles z16, 12×7 grid, aligned to the real tile grid.
 - Sky gradient sphere follows the camera; daylight hemi + sun lighting.
 - Buildings are desaturated grey boxes; one oversized slab still needs an area filter.
