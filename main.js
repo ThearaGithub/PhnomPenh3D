@@ -292,24 +292,34 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 const speed = (keys.has('ControlLeft') || keys.has('ControlRight')) ? 420 : 90;
 
 const clock = new THREE.Clock();
-const dir = new THREE.Vector3();
+const move = new THREE.Vector3();
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
+  // rotate camera from pointer / drag
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
-  dir.set(0, 0, 0);
-  if (keys.has('KeyW')) dir.z -= 1;
-  if (keys.has('KeyS')) dir.z += 1;
-  if (keys.has('KeyA')) dir.x -= 1;
-  if (keys.has('KeyD')) dir.x += 1;
-  if (keys.has('Space')) dir.y += 1;
-  if (keys.has('ShiftLeft')) dir.y -= 1;
-  if (dir.lengthSq() > 0) {
-    dir.normalize().applyEuler(camera.rotation);
-    camera.position.addScaledVector(dir, speed * dt);
-  }
-  sky.position.copy(camera.position);
+
+  // movement relative to camera yaw (Minecraft-style)
+  move.set(0, 0, 0);
+  if (keys.has('KeyW')) move.z -= 1; // forward
+  if (keys.has('KeyS')) move.z += 1; // backward
+  if (keys.has('KeyA')) move.x -= 1; // left
+  if (keys.has('KeyD')) move.x += 1; // right
+  if (keys.has('Space')) move.y += 1; // up
+  if (keys.has('ShiftLeft')) move.y -= 1; // down
+  // apply the camera's rotation to the movement vector so W always goes where you look
+  move.applyEuler(camera.rotation);
+  camera.position.addScaledVector(move, speed * dt);
+
+  // sun position orbits slowly
+  const sunTheta = performance.now() / 3000;
+  sun.position.set(900 * Math.sin(sunTheta), 600, 900 * Math.cos(sunTheta));
+
+  // simple cloud shader: rotating noise layer in the sky
+  const cloudPos = camera.position.clone().add(new THREE.Vector3(0, 200, 0));
+  const cloudUv = new THREE.Vector2(cloudPos.x * 0.008 + performance.now() / 10000, cloudPos.z * 0.008 - performance.now() / 10000);
+  sky.material.uniforms.cloudPos.value = cloudUv;
 
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
