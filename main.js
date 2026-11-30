@@ -355,5 +355,6 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-document.getElementById('loading').classList.add('hide');
+const loadingEl = document.getElementById('loading');
+if (loadingEl) { loadingEl.classList.add('hide'); }
 tick();
