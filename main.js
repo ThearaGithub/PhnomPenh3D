@@ -29,10 +29,11 @@ const sky = new THREE.Mesh(
     uniforms: {
       top: { value: new THREE.Color(0x3f7fc4) },
       bottom: { value: new THREE.Color(HORIZON) },
+      cloudPos: { value: new THREE.Vector2(0, 0) },
     },
     vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
-      uniform vec3 top; uniform vec3 bottom; varying vec3 vPos;
+      uniform vec3 top; uniform vec3 bottom; uniform vec2 cloudPos; varying vec3 vPos;
       void main(){
         float h = clamp(normalize(vPos).y * 1.6 + 0.15, 0.0, 1.0);
         gl_FragColor = vec4(mix(bottom, top, pow(h, 0.85)), 1.0);
