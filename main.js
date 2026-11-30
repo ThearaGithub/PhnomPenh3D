@@ -1,0 +1,186 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const LAT0 = 11.5675, LON0 = 104.93;
+const MX = 111320 * Math.cos((LAT0 * Math.PI) / 180);
+const MZ = 110540;
+const px = (lon) => (lon - LON0) * MX;
+const pz = (lat) => -(lat - LAT0) * MZ;
+
+const HORIZON = 0xcfe0ee;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(HORIZON, 500, 3600);
+
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 12000);
+camera.position.set(px(104.899), 90, pz(11.5685)); // RUPP, looking east
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// ---------- sky ----------
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(6000, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      top: { value: new THREE.Color(0x3f7fc4) },
+      bottom: { value: new THREE.Color(HORIZON) },
+    },
+    vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `
+      uniform vec3 top; uniform vec3 bottom; varying vec3 vPos;
+      void main(){
+        float h = clamp(normalize(vPos).y * 1.6 + 0.15, 0.0, 1.0);
+        gl_FragColor = vec4(mix(bottom, top, pow(h, 0.85)), 1.0);
+      }`,
+  })
+);
+scene.add(sky);
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x4a4d52, 1.15));
+const sun = new THREE.DirectionalLight(0xfff2df, 1.5);
+sun.position.set(-900, 1100, 700);
+scene.add(sun);
+
+const data = await fetch('./data/scene.json').then((r) => r.json());
+const tiles = await fetch('./data/tiles.json').then((r) => r.json());
+
+// ---------- map floor ----------
+const lon2x = (lon) => ((lon + 180) / 360) * 2 ** tiles.z;
+const xForLon = (n) => (n / 2 ** tiles.z) * 360 - 180;
+const latForY = (n) => {
+  const n2 = Math.PI - (2 * Math.PI * n) / 2 ** tiles.z;
+  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n2) - Math.exp(-n2)));
+};
+
+const west = xForLon(tiles.x0);
+const east = xForLon(tiles.x1 + 1);
+const north = latForY(tiles.y0);
+const south = latForY(tiles.y1 + 1);
+
+const canvas = document.createElement('canvas');
+canvas.width = tiles.cols * 256;
+canvas.height = tiles.rows * 256;
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = '#e8e4dc';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+await Promise.all(
+  Array.from({ length: tiles.cols * tiles.rows }, (_, i) => {
+    const cx = i % tiles.cols;
+    const cy = Math.floor(i / tiles.cols);
+    const img = new Image();
+    img.src = `./data/tiles/${tiles.z}/${tiles.x0 + cx}_${tiles.y0 + cy}.png`;
+    return img.decode().then(
+      () => ctx.drawImage(img, cx * 256, cy * 256),
+      () => {}
+    );
+  })
+);
+
+const mapTex = new THREE.CanvasTexture(canvas);
+mapTex.colorSpace = THREE.SRGBColorSpace;
+mapTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+mapTex.minFilter = THREE.LinearMipmapLinearFilter;
+
+const w = px(east) - px(west);
+const d = pz(south) - pz(north);
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(w, d),
+  new THREE.MeshLambertMaterial({ map: mapTex })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.set((px(east) + px(west)) / 2, 0.02, (pz(south) + pz(north)) / 2);
+scene.add(floor);
+
+// keep the world from ending in a hard edge
+const apron = new THREE.Mesh(
+  new THREE.PlaneGeometry(20000, 20000),
+  new THREE.MeshLambertMaterial({ color: 0xb9c6b4 })
+);
+apron.rotation.x = -Math.PI / 2;
+apron.position.y = 0;
+scene.add(apron);
+
+// ---------- buildings ----------
+const geos = [];
+const tmpColor = new THREE.Color();
+
+for (const [h, ring] of data.buildings) {
+  if (ring.length < 3 || h < 2) continue;
+  const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2);
+
+  const v = 0.8 + ((Math.abs(Math.round(ring[0][0] * 7 + ring[0][1] * 13)) % 100) / 100) * 0.2;
+  tmpColor.setRGB(0.62 * v, 0.63 * v, 0.65 * v);
+  const count = g.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = tmpColor.r;
+    colors[i * 3 + 1] = tmpColor.g;
+    colors[i * 3 + 2] = tmpColor.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geos.push(g);
+}
+
+const city = new THREE.Mesh(
+  mergeGeometries(geos, false),
+  new THREE.MeshLambertMaterial({ vertexColors: true })
+);
+scene.add(city);
+geos.forEach((g) => g.dispose());
+console.log('buildings:', data.buildings.length, 'verts:', city.geometry.attributes.position.count);
+
+// ---------- fly camera ----------
+let yaw = -Math.PI / 2, pitch = -0.16;
+const keys = new Set();
+addEventListener('keydown', (e) => keys.add(e.code));
+addEventListener('keyup', (e) => keys.delete(e.code));
+
+renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
+addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * 0.0022;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
+});
+
+const clock = new THREE.Clock();
+const dir = new THREE.Vector3();
+
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 420 : 90;
+
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  dir.set(0, 0, 0);
+  if (keys.has('KeyW')) dir.z -= 1;
+  if (keys.has('KeyS')) dir.z += 1;
+  if (keys.has('KeyA')) dir.x -= 1;
+  if (keys.has('KeyD')) dir.x += 1;
+  if (keys.has('KeyE')) dir.y += 1;
+  if (keys.has('KeyQ')) dir.y -= 1;
+  if (dir.lengthSq() > 0) {
+    dir.normalize().applyEuler(camera.rotation);
+    camera.position.addScaledVector(dir, speed * dt);
+  }
+  sky.position.copy(camera.position);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+document.getElementById('loading').classList.add('hide');
+tick();

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Phnom Penh 3D — OpenStreetMap</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e13; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 14px; bottom: 14px; color: #cdd6f4;
+    font: 12px/1.5 ui-monospace, Consolas, monospace;
+    background: rgba(11,14,19,.72); border: 1px solid #2a3040; border-radius: 8px;
+    padding: 8px 11px; pointer-events: none; user-select: none;
+  }
+  #hud b { color: #89b4fa; font-weight: 600; }
+  #hud a { color: #a6adc8; }
+  #loading {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    color: #cdd6f4; font: 14px ui-monospace, Consolas, monospace;
+    background: #0b0e13; z-index: 10; transition: opacity .4s;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="loading">building Phnom Penh…</div>
+<div id="hud">
+  <b>WASD</b> fly · <b>Q/E</b> down/up · <b>Shift</b> fast · <b>click</b> to look · <b>Esc</b> release<br />
+  data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
