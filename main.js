@@ -110,9 +110,7 @@ scene.add(apron);
 
 // ---------- buildings ----------
 const geos = [];
-const windowMeshes = [];
 const tmpColor = new THREE.Color();
-const windowCount = 4; // rows of windows per building face
 
 for (const [h, ring] of data.buildings) {
   if (ring.length < 3 || h < 2) continue;
@@ -131,44 +129,23 @@ for (const [h, ring] of data.buildings) {
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geos.push(g);
-
-  // night mode: window stripes on world Y
-  if (h > 30) {
-    const floorHeight = FLOOR; // 3.2m per floor
-  const maxFloors = Math.max(1, Math.floor(h / floorHeight) - 1); // subtract ground floor
-  const visibleFloors = Math.min(maxFloors, 8); // cap at 8 floors
-  const stripWidth = 6;
-  const stripDepth = h / 2;
-  for (let f = 1; f <= visibleFloors; f++) {
-    const fy = (f * floorHeight) - stripDepth; // y position of window row
-    // front face window strip
-    const frontStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(stripWidth, stripDepth),
-      new THREE.MeshBasicMaterial({ color: 0xffe5b4, transparent: true, opacity: 0.9 })
-    );
-    frontStrip.position.set(0, fy, -h / 2);
-    frontStrip.rotation.y = 0;
-    // back face window strip
-    const backStrip = frontStrip.clone();
-    backStrip.position.set(0, fy, h / 2);
-    backStrip.rotation.y = Math.PI;
-    // left face window strip
-    const leftStrip = frontStrip.clone();
-    leftStrip.position.set(-h / 2, fy, 0);
-    leftStrip.rotation.y = Math.PI / 2;
-    // right face window strip
-    const rightStrip = frontStrip.clone();
-    rightStrip.position.set(h / 2, fy, 0);
-    rightStrip.rotation.y = -Math.PI / 2;
-    windowMeshes.push(frontStrip, backStrip, leftStrip, rightStrip);
-  }
 }
+
+const city = new THREE.Mesh(
+  mergeGeometries(geos, false),
+  new THREE.MeshLambertMaterial({ vertexColors: true })
+);
+scene.add(city);
+geos.forEach((g) => g.dispose());
+console.log('buildings:', data.buildings.length, 'verts:', city.geometry.attributes.position.count);
+
+// ---------- landmarks (low‑poly primitives, metre positions) ----------
+const addLandmark = (geometry, material, lat, lon, scl) => {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(px(lon), scl, pz(lat));
   m.scale.set(scl, scl, scl);
   scene.add(m);
 };
-
-// add window meshes to scene
-windowMeshes.forEach((wm) => scene.add(wm));
 
 // Wat Phnom – temple on a hill
 addLandmark(
@@ -213,6 +190,7 @@ console.log('landmarks placed');
 // ---------- fly camera ----------
 let yaw = -Math.PI / 2, pitch = -0.16;
 const keys = new Set();
+const dir = { x: 0, z: 0 }; // touch D-pad state
 let touchId = null;
 const drag = { start: { x: 0, y: 0 }, delta: { x: 0, y: 0 } };
 
@@ -313,7 +291,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 
 // --- fast / sprint ---
-const speed = (keys.has('ControlLeft') || keys.has('ControlRight')) ? 420 : 90;
+let speed = 90;
 
 const clock = new THREE.Clock();
 const move = new THREE.Vector3();
@@ -324,6 +302,9 @@ function tick() {
   // rotate camera from pointer / drag
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
 
+  // sprint is read every frame so Ctrl works while moving
+  speed = (keys.has('ControlLeft') || keys.has('ControlRight')) ? 420 : 90;
+
   // movement relative to camera yaw (Minecraft-style)
   move.set(0, 0, 0);
   if (keys.has('KeyW')) move.z -= 1; // forward
@@ -332,6 +313,8 @@ function tick() {
   if (keys.has('KeyD')) move.x += 1; // right
   if (keys.has('Space')) move.y += 1; // up
   if (keys.has('ShiftLeft')) move.y -= 1; // down
+  move.x += dir.x; // touch D-pad
+  move.z += dir.z;
   // apply the camera's rotation to the movement vector so W always goes where you look
   move.applyEuler(camera.rotation);
   camera.position.addScaledVector(move, speed * dt);
@@ -356,5 +339,5 @@ addEventListener('resize', () => {
 });
 
 const loadingEl = document.getElementById('loading');
-if (loadingEl) { loadingEl.classList.add('hide'); }
+if (loadingEl) loadingEl.classList.add('hide');
 tick();
