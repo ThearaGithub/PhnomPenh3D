@@ -109,6 +109,110 @@ apron.rotation.x = -Math.PI / 2;
 apron.position.y = -1;
 scene.add(apron);
 
+// ---------- roads ----------
+// OSM centre lines turned into flat ribbons: asphalt for streets, pale concrete
+// for footways, dashed centre lines on the wide roads. One merged mesh.
+const ROAD_Y = 0.12;
+const roadGeos = [];
+const asphalt = new THREE.Color();
+
+const ribbon = (pts, half, y, color) => {
+  const n = pts.length;
+  if (n < 2) return;
+  const segN = [];
+  for (let i = 0; i < n - 1; i++) {
+    let dx = pts[i + 1][0] - pts[i][0];
+    let dz = pts[i + 1][1] - pts[i][1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) { dx = 0; dz = 0; } else { dx /= len; dz /= len; }
+    segN.push([-dz, dx]);
+  }
+  const left = [], right = [];
+  for (let i = 0; i < n; i++) {
+    const a = segN[Math.max(0, i - 1)];
+    const b = segN[Math.min(segN.length - 1, i)];
+    let nx = a[0] + b[0], nz = a[1] + b[1];
+    const nl = Math.hypot(nx, nz) || 1;
+    nx /= nl; nz /= nl;
+    const m = half / Math.max(0.4, nx * b[0] + nz * b[1]); // miter, clamped
+    left.push([pts[i][0] + nx * m, pts[i][1] + nz * m]);
+    right.push([pts[i][0] - nx * m, pts[i][1] - nz * m]);
+  }
+  const positions = new Float32Array((n - 1) * 18);
+  const normals = new Float32Array((n - 1) * 18);
+  const uvs = new Float32Array((n - 1) * 12);
+  const colors = new Float32Array((n - 1) * 18);
+  let p = 0, u = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const quad = [left[i], right[i + 1], right[i], left[i], left[i + 1], right[i + 1]];
+    for (const [x, z] of quad) {
+      positions[p] = x; positions[p + 1] = y; positions[p + 2] = z;
+      normals[p + 1] = 1;
+      colors[p] = color.r; colors[p + 1] = color.g; colors[p + 2] = color.b;
+      p += 3;
+    }
+    for (let k = 0; k < 6; k++) { uvs[u++] = 0; uvs[u++] = 0; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  roadGeos.push(g);
+};
+
+// Dashed centre line, walked by distance so the gaps stay regular around curves.
+const dashes = (pts, y, color) => {
+  const PERIOD = 14, DASH = 5, W = 0.16;
+  let s = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[i + 1];
+    const dx = x2 - x1, dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 1) continue;
+    const ux = dx / len, uz = dz / len;
+    for (let d = (PERIOD - (s % PERIOD)) % PERIOD; d + DASH <= len; d += PERIOD) {
+      const ax = x1 + ux * d, az = z1 + uz * d;
+      const bx = x1 + ux * (d + DASH), bz = z1 + uz * (d + DASH);
+      ribbon([[ax, az], [bx, bz]], W, y, color);
+    }
+    s += len;
+  }
+};
+
+const PATH_COLOR = new THREE.Color(0xa8a399);
+const MARK_COLOR = new THREE.Color(0xd8d2c2);
+
+for (const [width, pts] of data.roads) {
+  if (!pts || pts.length < 2) continue;
+  if (width <= 3.2) {
+    ribbon(pts, width / 2, 0, PATH_COLOR);
+    continue;
+  }
+  const major = width >= 11;
+  const minor = width >= 7;
+  asphalt.setHex(major ? 0x55585c : minor ? 0x5c5f63 : 0x676a6d);
+  const j = 0.94 + ((Math.abs(Math.round(pts[0][0] * 3 + pts[0][1] * 7)) % 9) / 100);
+  asphalt.multiplyScalar(j);
+  ribbon(pts, width / 2, 0, asphalt);
+  if (width >= 11) dashes(pts, 0.05, MARK_COLOR);
+}
+
+const roadMesh = new THREE.Mesh(
+  mergeGeometries(roadGeos, false),
+  new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  })
+);
+roadMesh.position.y = ROAD_Y;
+scene.add(roadMesh);
+roadGeos.forEach((g) => g.dispose());
+console.log('roads:', data.roads.length, 'verts:', roadMesh.geometry.attributes.position.count);
+
 // ---------- buildings ----------
 const geos = [];
 const wallColor = new THREE.Color();

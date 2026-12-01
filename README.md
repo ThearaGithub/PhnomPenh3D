@@ -75,6 +75,14 @@ footprint area (shophouse rows low, big blocks tall) plus the `building:levels` 
 where present. The RUPP campus overrides that with a curated floor table and a low-rise
 clamp, because the area rule made a one-storey hall taller than a hotel.
 
+## Roads
+
+All 4,371 OSM road segments are drawn as flat ribbons over the imagery, widths taken
+from the highway class (16 m trunk down to 2 m footway). Wide roads (≥ 11 m) get dashed
+centre lines; footways under 3.2 m are pale concrete instead of asphalt. Everything is
+merged into one mesh with `polygonOffset` so it sits just above the satellite plane
+without z-fighting.
+
 ## Not done yet
 
 - Collision — the camera flies through buildings

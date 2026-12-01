@@ -31,7 +31,7 @@ Verify with agent-browser (named session, `skills get core` first):
 ```powershell
 agent-browser open 'http://127.0.0.1:8123/index.html' --session <name>
 agent-browser errors --session <name>    # must be empty
-agent-browser console --session <name>   # expect: buildings: 12195 verts: … / landmarks placed
+agent-browser console --session <name>   # expect: roads: 4371 verts: … / buildings: 12195 verts: … / landmarks placed
 agent-browser screenshot out.png --session <name>
 ```
 
@@ -113,6 +113,12 @@ Labels are HTML `div`s in `#labels`, positioned by `project()` each frame, cappe
   the sky renders black (already caused one outage).
 - Map floor is a canvas composited from the 84 tiles and aligned to the real tile grid at
   `y=0.02`; a 20 km apron plane at `y=-1` hides the world edge.
+- Roads are a second merged mesh (`roadMesh`, one extra draw call) built from `data.roads`:
+  a mitered flat ribbon per way at `y = ROAD_Y = 0.12`, asphalt for streets, pale concrete
+  under 3.2 m (footways), dashed centre lines on ways ≥ 11 m. Triangles must be wound
+  `[left_i, right_i+1, right_i]` / `[left_i, left_i+1, right_i+1]` or the +Y normals end
+  up inverted and the Lambert material renders them black; `polygonOffset` on the material
+  keeps ribbons from z-fighting with the satellite plane at distance.
 - Controls: `WASD`, `Space` up, `Left Shift` down, `Ctrl` sprint, click for pointer lock,
   `Esc` to release. HUD text in `index.html` must match the implementation.
 
@@ -153,7 +159,7 @@ with line endings normalised, then load the live URL and re-check brightness/con
 | File | Role |
 | --- | --- |
 | `index.html` | HUD, label layer, import map, page shell |
-| `main.js` | scene, sky, floor texture, merged city + campus detail, labels, fly camera |
+| `main.js` | scene, sky, floor texture, roads, merged city + campus detail, labels, fly camera |
 | `bake.js` | `city.json` → `scene.json` (projection, area filter, heights, RUPP campus) |
 | `bake-tiles.js` | downloads the z16 tile grid |
 | `data/city.json` | raw Overpass export |
@@ -167,6 +173,7 @@ with line endings normalised, then load the live URL and re-check brightness/con
 | Feature | Status |
 | --- | --- |
 | OSM geometry, merged single-mesh city | working |
+| Road ribbons, footways, dashed centre lines | working |
 | Satellite floor (Esri World Imagery z16) | working |
 | Footprint↔imagery alignment | verified, sub-pixel to ~2 px |
 | Five landmark primitives | working |
