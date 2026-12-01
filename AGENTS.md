@@ -31,17 +31,34 @@ Verify with agent-browser (named session, `skills get core` first):
 ```powershell
 agent-browser open 'http://127.0.0.1:8123/index.html' --session <name>
 agent-browser errors --session <name>    # must be empty
-agent-browser console --session <name>   # expect: roads: 4371 verts: … / buildings: 12195 verts: … / landmarks placed
+agent-browser console --session <name>   # expect: roads: 4371 verts: … / campus ground: 3 lawns, 6 ponds /
+                                         #         campus trees: 480 / buildings: 12195 verts: … / landmarks placed
 agent-browser screenshot out.png --session <name>
 ```
 
+Syntax gate without a browser (main.js is an ES module, so check it as `.mjs`):
+
+```powershell
+Copy-Item main.js "$env:TEMP\main-check.mjs" -Force; node --check "$env:TEMP\main-check.mjs"
+```
+
 - **A screenshot taken immediately after `open` can be black even on a healthy build** —
-  the first frame waits on `scene.json` (1.7 MB) and 84 tile images. Wait, re-shoot, and
-  judge by sampled average brightness, not one early capture.
+  the first frame waits on `scene.json` (1.65 MB) and 84 tile images; on this machine
+  12–18 s is normal. Wait, re-shoot, and judge by sampled average brightness, not one
+  early capture.
 - Black canvas **with the HUD visible** means the module threw before the first frame.
   Check `agent-browser errors`; that is how the current bug presented.
+- A **fully black page including the HUD** is usually not the app: check the server is
+  still alive (`Invoke-WebRequest http://127.0.0.1:8123/index.html`) — a dead
+  `http.server` shows Chrome's dark error page (`ERR_CONNECTION_REFUSED`) and looks
+  exactly like a render failure.
 - Only re-run `node bake.js` / `node bake-tiles.js` when the raw data changes; the baked
   files are committed and the viewer never does that work at runtime.
+- `data/tiles/16/` also still holds the old **84 OSM PNGs**. `main.js` only loads the
+  `.jpg` set; the PNGs are unused leftovers (1.5 MB). Don't "fix" a blank floor by
+  pointing the viewer back at them.
+- **Close agent-browser sessions when done** (`agent-browser close --session <name>`).
+  Each headed session is a whole Chrome; several left open is what fills the 8 GB machine.
 - **Alignment check outside the browser:** compose the 84 JPGs into a 3072×1792 bitmap,
   project each `scene.json` ring into tile-pixel space using the same `MX`/`MZ`/`LAT0`/
   `LON0` constants, stroke the rings, and see whether they sit on roofs. Perspective
@@ -51,8 +68,8 @@ agent-browser screenshot out.png --session <name>
 ## Data pipeline
 
 ```
-Overpass export  ->  data/city.json (11 MB, raw, out geom)
-node bake.js     ->  data/scene.json (1.7 MB, what the viewer loads)
+Overpass export  ->  data/city.json (10.5 MB, raw, out geom)
+node bake.js     ->  data/scene.json (1.65 MB, what the viewer loads)
 node bake-tiles.js -> data/tiles/ + data/tiles.json (84 Esri satellite JPGs, 12x7, z16)
 ```
 
@@ -89,7 +106,10 @@ tall and a four-storey library a 45 m slab:
 - Their indices go into `rupp.buildings`, and `rupp.labels` carries the display names
   (the `, RUPP` suffix is stripped).
 
-`main.js` renders, all merged into the same `city` mesh with vertex colours:
+`main.js` is the whole app (`index.html` only supplies the HUD and import map), so it
+runs on top-level `await fetch(...)`; any throw before `tick()` leaves a black canvas
+with the HUD still drawn. Campus detail is merged into the same `city` mesh, with vertex
+colours:
 
 - a parapet band (same ring, 0.7 m) on top of each campus block;
 - a stair penthouse, water tank, up to three AC boxes and an antenna (h ≥ 16 m);
@@ -108,7 +128,6 @@ point at the end — `campusShape()` drops it before triangulating.
 
 Labels are HTML `div`s in `#labels`, positioned by `project()` each frame, capped at
 620 m, faded and de-overlapped by screen distance. They are not in the 3D scene.
-
 
 ## Rendering model
 
@@ -188,6 +207,7 @@ with line endings normalised, then load the live URL and re-check brightness/con
 | Five landmark primitives | working |
 | Fly + pointer-lock + touch controls | working |
 | RUPP campus detail (heights, windows, roofs, trees, labels) | working |
+| RUPP campus ground wash, lawns and pond surfaces | working |
 | Area filter (bake-time) | working and deployed |
 | Loading overlay | removed |
 | Night mode / window strips | **removed** — see failure history |
@@ -197,4 +217,4 @@ with line endings normalised, then load the live URL and re-check brightness/con
 1. Night windows done properly: per-building placement or a shader on world Y, not origin-centred planes.
 2. Landmarks with real silhouettes instead of boxes/cones.
 3. Drivable car with chase camera; collision against footprints.
-4. Water surface on the campus ponds and the river (currently only the satellite texture).
+4. A water surface for the Tonle Sap river — the campus ponds already have one.
