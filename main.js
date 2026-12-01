@@ -401,15 +401,20 @@ const updateLabels = () => {
     }
     const x = (labelV.x * 0.5 + 0.5) * innerWidth;
     const y = (-labelV.y * 0.5 + 0.5) * innerHeight;
+    const half = l.el.offsetWidth / 2 + 6;
+    if (x - half < 4 || x + half > innerWidth - 4 || y < 18 || y > innerHeight - 96) {
+      l.el.style.opacity = 0;
+      continue;
+    }
     let clear = true;
     for (const p of shown) {
-      if (Math.abs(p[0] - x) < 90 && Math.abs(p[1] - y) < 26) { clear = false; break; }
+      if (Math.abs(p[0] - x) < p[2] + half && Math.abs(p[1] - y) < 24) { clear = false; break; }
     }
     if (!clear) {
       l.el.style.opacity = 0;
       continue;
     }
-    shown.push([x, y]);
+    shown.push([x, y, half]);
     l.el.style.left = x.toFixed(0) + 'px';
     l.el.style.top = y.toFixed(0) + 'px';
     l.el.style.opacity = Math.max(0, Math.min(1, (620 - dist) / 160)).toFixed(2);
