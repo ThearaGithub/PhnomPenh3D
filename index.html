@@ -20,9 +20,18 @@
     background: #0b0e13; z-index: 10; transition: opacity .4s;
   }
   #loading.hide { opacity: 0; pointer-events: none; }
+  #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+  #labels div {
+    position: absolute; transform: translate(-50%, -50%);
+    color: #eef3ff; font: 11px/1 ui-monospace, Consolas, monospace;
+    background: rgba(10,14,22,.55); border: 1px solid rgba(137,180,250,.35);
+    border-radius: 999px; padding: 3px 7px; white-space: nowrap;
+    opacity: 0; transition: opacity .18s; text-shadow: 0 1px 2px #000;
+  }
 </style>
 </head>
 <body>
+<div id="labels"></div>
 <div id="hud">
   <b>WASD</b> fly · <b>Space</b> up · <b>Left Shift</b> down · <b>Ctrl</b> fast · <b>click</b> to look · <b>Esc</b> release<br />
   data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors · imagery © Esri, Maxar, Earthstar Geographics

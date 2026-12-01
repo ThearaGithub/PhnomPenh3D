@@ -13,7 +13,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HORIZON, 500, 3600);
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 12000);
-camera.position.set(px(104.899), 90, pz(11.5685)); // RUPP, looking east
+camera.position.set(-4300, 110, -400); // over the RUPP campus
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -50,6 +50,7 @@ scene.add(sun);
 
 const data = await fetch('./data/scene.json').then((r) => r.json());
 const tiles = await fetch('./data/tiles.json').then((r) => r.json());
+const rupp = data.rupp;
 
 // ---------- map floor ----------
 const lon2x = (lon) => ((lon + 180) / 360) * 2 ** tiles.z;
@@ -125,7 +126,209 @@ const ROOFS = [
 // Taller blocks read as glass and concrete instead of painted shophouse walls.
 const GLASS = new THREE.Color(0x9fb2c4);
 
-for (const [h, ring] of data.buildings) {
+// ---------- detail helpers (all merged into the same mesh) ----------
+const paint = (g0, c) => {
+  const g = g0.index ? g0.toNonIndexed() : g0;
+  if (g !== g0) g0.dispose();
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geos.push(g);
+};
+
+const box = (w, hh, d, x, y, z, c) => {
+  const g = new THREE.BoxGeometry(w, hh, d);
+  g.translate(x, y + hh / 2, z);
+  paint(g, c);
+};
+
+const mulberry32 = (a) => () => {
+  a |= 0;
+  a = (a + 0x6d2b79f5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const insideRing = (r, x, z) => {
+  let hit = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+};
+
+const distToParts = (r, x, z, closed) => {
+  let best = Infinity;
+  const n = r.length;
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const [x1, z1] = r[i];
+    const [x2, z2] = r[(i + 1) % n];
+    const dx = x2 - x1, dz = z2 - z1;
+    const len = dx * dx + dz * dz;
+    let t = len ? ((x - x1) * dx + (z - z1) * dz) / len : 0;
+    t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+    if (d < best) best = d;
+  }
+  return best;
+};
+
+const CONCRETE = new THREE.Color(0xcdc8bb);
+const DARK_CONCRETE = new THREE.Color(0x9b988f);
+const STEEL = new THREE.Color(0x8d989e);
+const GLASS_BAND = new THREE.Color(0x64788a);
+
+// Ribbon windows: a thin band per storey pushed just proud of each wall, so the
+// campus blocks read as buildings instead of blank extrusions.
+const addCampusWindows = (ring, h) => {
+  if (h < 6) return;
+  let signed = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x1, z1] = ring[i];
+    const [x2, z2] = ring[(i + 1) % ring.length];
+    signed += x1 * z2 - x2 * z1;
+  }
+  const ccw = signed > 0;
+  for (let lvl = 1; lvl * 3.2 < h - 1.6; lvl++) {
+    const y = lvl * 3.2 - 1.0;
+    for (let i = 0; i < ring.length; i++) {
+      const [x1, z1] = ring[i];
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      const dx = x2 - x1, dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 3 || len > 80) continue;
+      let nx = dz / len, nz = -dx / len;
+      if (!ccw) { nx = -nx; nz = -nz; }
+      const g = new THREE.BoxGeometry(len + 0.12, 0.88, 0.14);
+      g.rotateY(Math.atan2(-dz, dx));
+      g.translate((x1 + x2) / 2 + nx * 0.08, y, (z1 + z2) / 2 + nz * 0.08);
+      paint(g, GLASS_BAND);
+    }
+  }
+};
+
+// Roof detail for the campus blocks: a parapet band, stair penthouse, water
+// tank, a few AC units, and an antenna on the taller buildings. Still one mesh.
+const addCampusDetail = (ring, h, seed) => {
+  addCampusWindows(ring, h);
+  const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const band = new THREE.ExtrudeGeometry(shape, { depth: 0.7, bevelEnabled: false, curveSegments: 1 });
+  band.rotateX(-Math.PI / 2);
+  band.translate(0, h, 0);
+  paint(band, CONCRETE);
+
+  let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+  for (const [x, z] of ring) {
+    if (x < minx) minx = x;
+    if (x > maxx) maxx = x;
+    if (z < minz) minz = z;
+    if (z > maxz) maxz = z;
+  }
+  const cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
+  const w = maxx - minx, d = maxz - minz;
+  if (w < 9 || d < 8) return;
+
+  const pw = Math.min(6, Math.max(2.6, w * 0.22));
+  const pd = Math.min(5, Math.max(2.2, d * 0.22));
+  box(pw, 2.9, pd, cx, h + 0.7, cz, DARK_CONCRETE);
+
+  const tank = new THREE.CylinderGeometry(1, 1, 2, 8);
+  tank.translate(cx + pw * 0.35, h + 0.7 + 2.9 + 0.2, cz + pd * 0.3);
+  paint(tank, STEEL);
+
+  const rand = mulberry32(seed | 0);
+  if (w > 14 && d > 12) {
+    for (let k = 0; k < 3; k++) {
+      box(1.4, 0.8, 1.0, cx + (rand() - 0.5) * w * 0.55, h + 0.7, cz + (rand() - 0.5) * d * 0.55, STEEL);
+    }
+  }
+  if (h >= 16) {
+    const ant = new THREE.CylinderGeometry(0.09, 0.09, 6, 4);
+    ant.translate(cx - w * 0.3, h + 0.7 + 3, cz - d * 0.3);
+    paint(ant, STEEL);
+  }
+};
+
+// Campus trees: broadleaf street trees, packed into the lawns between the
+// buildings and kept off the ponds, paths and roofs.
+const addCampusTrees = () => {
+  if (!rupp || !rupp.campus || rupp.campus.length < 3) return;
+  const campus = rupp.campus;
+  let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+  for (const [x, z] of campus) {
+    if (x < minx) minx = x;
+    if (x > maxx) maxx = x;
+    if (z < minz) minz = z;
+    if (z > maxz) maxz = z;
+  }
+  const buildings = rupp.buildings.map((i) => data.buildings[i][1]);
+  const ponds = rupp.ponds || [];
+  const paths = (rupp.paths || []).map((p) => p[1]);
+
+  const rand = mulberry32(20261130);
+  const CELL = 7;
+  const grid = new Map();
+  const near = (x, z) => {
+    const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const bucket = grid.get((gx + i) + ',' + (gz + j));
+        if (!bucket) continue;
+        for (const [px2, pz2] of bucket) if (Math.hypot(px2 - x, pz2 - z) < 7) return true;
+      }
+    }
+    return false;
+  };
+  const remember = (x, z) => {
+    const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push([x, z]);
+  };
+
+  const greens = [0x4a7a3d, 0x588a45, 0x3f6b35, 0x6b8f4a, 0x517d3f].map((c) => new THREE.Color(c));
+  const bark = new THREE.Color(0x6b5844);
+  let placed = 0;
+
+  for (let tries = 0; tries < 30000 && placed < 340; tries++) {
+    const x = minx + rand() * (maxx - minx);
+    const z = minz + rand() * (maxz - minz);
+    if (!insideRing(campus, x, z)) continue;
+    if (near(x, z)) continue;
+    let ok = true;
+    for (const r of buildings) if (distToParts(r, x, z, true) < 4) { ok = false; break; }
+    if (!ok) continue;
+    for (const r of ponds) if (insideRing(r, x, z) || distToParts(r, x, z, true) < 3) { ok = false; break; }
+    if (!ok) continue;
+    for (const r of paths) if (distToParts(r, x, z, false) < 4.5) { ok = false; break; }
+    if (!ok) continue;
+
+    const trunk = new THREE.CylinderGeometry(0.16, 0.24, 3, 5);
+    trunk.translate(x, 1.5, z);
+    paint(trunk, bark);
+
+    const canopy = new THREE.IcosahedronGeometry(1, 0);
+    canopy.scale(2.3 + rand() * 0.9, 2 + rand() * 1, 2.3 + rand() * 0.9);
+    canopy.translate(x, 3.8 + rand() * 0.5, z);
+    paint(canopy, greens[Math.floor(rand() * greens.length)]);
+
+    remember(x, z);
+    placed++;
+  }
+  console.log('campus trees:', placed);
+};
+
+const campusSet = new Set(rupp ? rupp.buildings : []);
+
+for (let bi = 0; bi < data.buildings.length; bi++) {
+  const [h, ring] = data.buildings[bi];
   if (ring.length < 3 || h < 2) continue;
   const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
   const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 });
@@ -153,7 +356,11 @@ for (const [h, ring] of data.buildings) {
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geos.push(g);
+
+  if (campusSet.has(bi)) addCampusDetail(ring, h, seed);
 }
+
+addCampusTrees();
 
 const city = new THREE.Mesh(
   mergeGeometries(geos, false),
@@ -162,6 +369,52 @@ const city = new THREE.Mesh(
 scene.add(city);
 geos.forEach((g) => g.dispose());
 console.log('buildings:', data.buildings.length, 'verts:', city.geometry.attributes.position.count);
+
+// ---------- campus labels ----------
+const labelLayer = document.getElementById('labels');
+const labels = (rupp && rupp.labels ? rupp.labels : []).map(({ i, name }) => {
+  const [h, ring] = data.buildings[i];
+  let x = 0, z = 0;
+  for (const p of ring) { x += p[0]; z += p[1]; }
+  x /= ring.length;
+  z /= ring.length;
+  const el = document.createElement('div');
+  el.textContent = name;
+  if (labelLayer) labelLayer.appendChild(el);
+  return { el, pos: new THREE.Vector3(x, h + 5, z) };
+});
+const labelV = new THREE.Vector3();
+
+const updateLabels = () => {
+  if (!labels.length) return;
+  camera.updateMatrixWorld();
+  const shown = [];
+  const ordered = labels
+    .map((l) => ({ l, dist: camera.position.distanceTo(l.pos) }))
+    .sort((a, b) => a.dist - b.dist);
+  for (const { l, dist } of ordered) {
+    labelV.copy(l.pos).project(camera);
+    const onScreen = labelV.z < 1 && Math.abs(labelV.x) < 0.9 && Math.abs(labelV.y) < 0.9;
+    if (!onScreen || dist > 620) {
+      l.el.style.opacity = 0;
+      continue;
+    }
+    const x = (labelV.x * 0.5 + 0.5) * innerWidth;
+    const y = (-labelV.y * 0.5 + 0.5) * innerHeight;
+    let clear = true;
+    for (const p of shown) {
+      if (Math.abs(p[0] - x) < 90 && Math.abs(p[1] - y) < 26) { clear = false; break; }
+    }
+    if (!clear) {
+      l.el.style.opacity = 0;
+      continue;
+    }
+    shown.push([x, y]);
+    l.el.style.left = x.toFixed(0) + 'px';
+    l.el.style.top = y.toFixed(0) + 'px';
+    l.el.style.opacity = Math.max(0, Math.min(1, (620 - dist) / 160)).toFixed(2);
+  }
+};
 
 // ---------- landmarks (low‑poly primitives, metre positions) ----------
 const addLandmark = (geometry, material, lat, lon, scl) => {
@@ -212,7 +465,7 @@ addLandmark(
 console.log('landmarks placed');
 
 // ---------- fly camera ----------
-let yaw = -Math.PI / 2, pitch = -0.16;
+let yaw = Math.PI, pitch = -0.30;
 const keys = new Set();
 const dir = { x: 0, z: 0 }; // touch D-pad state
 let touchId = null;
@@ -351,6 +604,8 @@ function tick() {
   const cloudPos = camera.position.clone().add(new THREE.Vector3(0, 200, 0));
   const cloudUv = new THREE.Vector2(cloudPos.x * 0.008 + performance.now() / 10000, cloudPos.z * 0.008 - performance.now() / 10000);
   sky.material.uniforms.cloudPos.value = cloudUv;
+
+  updateLabels();
 
   renderer.render(scene, camera);
   requestAnimationFrame(tick);

@@ -66,26 +66,106 @@ const waters = [];
 const parks = [];
 const waterLines = [];
 
+// ---------- RUPP campus ----------
+// The spawn point is RUPP, so the campus gets its own treatment: real heights
+// for the named buildings, extra rooftop detail, trees and name labels.
+const campusEl =
+  (raw.elements || []).find((e) => e.id === 252392612 && e.geometry) ||
+  (raw.elements || []).find(
+    (e) => e.geometry && e.tags && /Royal University of Phnom Penh/.test(e.tags['name:en'] || '')
+  );
+const campus = campusEl ? ring(campusEl.geometry) : null;
+
+function insideRing(r, x, z) {
+  let hit = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+function centroid(r) {
+  let x = 0, z = 0;
+  for (const p of r) { x += p[0]; z += p[1]; }
+  return [x / r.length, z / r.length];
+}
+
+// Floors for the named campus buildings. OSM has almost no `building:levels`
+// here, so the area heuristic turned a one-storey hall into a 67 m tower and a
+// four-storey library into a 45 m slab. Source: campus layout + reference photos.
+const RUPP_FLOORS = {
+  41719944: 3,  // Meeting Hall (tall single hall)
+  41719946: 0,  // pond, not a building
+  41719948: 3,  // school block behind Building B
+  41719949: 3,  // Building B (north)
+  41719950: 3,
+  41719951: 4,  // Building C
+  41719952: 4,  // RUPP Library (old)
+  41719955: 4,  // Building A
+  41719957: 7,  // Faculty of Education (building:levels=7)
+  173911031: 4, // Building D
+  174025323: 5, // Building B, RUPP
+  174025537: 5, // Hun Sen Building / T Building
+  174400206: 6, // New Hun Sen Library
+  184251890: 2, // Cafeteria
+  184696953: 6, // CKCC
+  220311777: 3, // Building C (IFL side)
+  252392530: 4, // CJCC
+  252392546: 1, // IFL Canteen
+  281256381: 3, // IFL French Library
+  281256382: 4, // IFL French Department
+  281256383: 4, // IFL (building:levels=4)
+  281256384: 3, // DMC
+  804076911: 6, // RUPP STEM Building
+};
+
+const rupp = {
+  name: 'Royal University of Phnom Penh',
+  campus: campus,
+  buildings: [], // indices into `buildings`
+  labels: [],    // { i, name }
+  ponds: [],
+  lawns: [],
+  paths: [],
+};
+
 for (const el of raw.elements || []) {
   if (el.type !== 'way' || !el.geometry) continue;
   const t = el.tags || {};
   const r = ring(el.geometry);
+  const c = r.length ? centroid(r) : [0, 0];
+  const onCampus = !!campus && insideRing(campus, c[0], c[1]);
 
   if (t.building && r.length >= 4) {
     const a = area(r);
     if (a < 8 || a > 20000) continue; // drop tiny & oversized slabs
-    buildings.push([Math.round(heightFor(t, a, el.id) * 10) / 10, r]);
+    const lv = parseFloat(t['building:levels']);
+    let h = heightFor(t, a, el.id);
+    if (onCampus) {
+      if (RUPP_FLOORS[el.id]) h = RUPP_FLOORS[el.id] * FLOOR;
+      else if (!(lv > 0)) {
+        // no level data: keep campus blocks low-rise instead of condo towers
+        const floors = a > 1800 ? 5 : a > 800 ? 4 : a > 250 ? 3 : 2;
+        h = floors * FLOOR;
+      }
+      rupp.buildings.push(buildings.length);
+      if (t.name) rupp.labels.push({ i: buildings.length, name: t.name });
+    }
+    buildings.push([Math.round(h * 10) / 10, r]);
     continue;
-}
+  }
 
   if (t.highway && r.length >= 2) {
     const w = ROAD_WIDTH[t.highway] || 5;
     roads.push([w, r]);
+    if (onCampus) rupp.paths.push([w, r]);
     continue;
   }
 
   if ((t.natural === 'water' || t.landuse === 'reservoir' || t.waterway === 'riverbank') && r.length >= 4) {
     waters.push(r);
+    if (onCampus) rupp.ponds.push(r);
     continue;
   }
 
@@ -97,13 +177,23 @@ for (const el of raw.elements || []) {
 
   if ((t.leisure === 'park' || t.landuse === 'grass' || t.landuse === 'recreation_ground' || t.landuse === 'cemetery') && r.length >= 4) {
     parks.push(r);
+    if (onCampus && t.landuse === 'grass') rupp.lawns.push(r);
     continue;
   }
 }
 
-const out = { lat0: LAT0, lon0: LON0, mx: MX, mz: MZ, buildings, roads, waters, parks, waterLines };
+// Labels: keep the readable part of the name, drop the ", RUPP" noise.
+for (const l of rupp.labels) {
+  l.name = l.name
+    .replace(/,\s*RUPP\b.*$/i, '')
+    .replace(/\s*\(RUPP\)/i, '')
+    .trim();
+}
+
+const out = { lat0: LAT0, lon0: LON0, mx: MX, mz: MZ, buildings, roads, waters, parks, waterLines, rupp };
 fs.writeFileSync('data/scene.json', JSON.stringify(out));
 
 const size = (fs.statSync('data/scene.json').size / 1048576).toFixed(2);
 console.log(`buildings=${buildings.length} roads=${roads.length} water=${waters.length} parks=${parks.length} waterLines=${waterLines.length}`);
+console.log(`rupp: ${rupp.buildings.length} buildings, ${rupp.labels.length} labels, ${rupp.ponds.length} ponds, ${rupp.lawns.length} lawns, ${rupp.paths.length} paths`);
 console.log(`scene.json = ${size} MB`);

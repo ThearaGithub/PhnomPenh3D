@@ -37,7 +37,29 @@ python -m http.server 8123
 | click | capture mouse to look |
 | `Esc` | release mouse |
 
-You spawn at the Royal University of Phnom Penh, looking east toward the river.
+You spawn above the Royal University of Phnom Penh (RUPP), looking south across the
+campus. The campus is the detailed part of the map: real storey counts, ribbon windows,
+parapets and rooftop plant, street trees, and floating name labels for the library,
+faculties and the IFL/CJCC/CKCC blocks.
+
+## RUPP campus
+
+The spawn area gets extra treatment because the generic area-height heuristic turned a
+one-storey hall into a 67 m tower. `bake.js` keeps a curated floor table for the named
+campus buildings, clamps unknown campus blocks to 2–5 storeys, and writes a `rupp`
+section into `scene.json`:
+
+- `campus` — the university boundary polygon (used to place trees and to pick the blocks
+  that get detail);
+- `buildings` — indices into `buildings` for every footprint inside the campus;
+- `labels` — `{ i, name }` for the named blocks;
+- `ponds`, `lawns`, `paths` — the campus water, grass and internal ways, used to keep
+  trees off the ponds and paths.
+
+`main.js` adds, all merged into the same single mesh: a parapet band, stair penthouse,
+water tank, AC boxes and an antenna per campus block, one dark glazing band per storey on
+each wall, and ~340 seeded trees that avoid footprints, ponds and paths. Labels are plain
+HTML positioned by `project()` in `tick()`, capped at 620 m and de-overlapped.
 
 ## How the city is made
 
@@ -50,7 +72,8 @@ You spawn at the Royal University of Phnom Penh, looking east toward the river.
 
 Heights are not in the OSM data for ~96% of buildings, so `bake.js` derives them from
 footprint area (shophouse rows low, big blocks tall) plus the `building:levels` tag
-where present.
+where present. The RUPP campus overrides that with a curated floor table and a low-rise
+clamp, because the area rule made a one-storey hall taller than a hotel.
 
 ## Not done yet
 

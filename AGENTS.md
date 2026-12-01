@@ -61,18 +61,45 @@ node bake-tiles.js -> data/tiles/ + data/tiles.json (84 Esri satellite JPGs, 12x
   happened before; the whole floor was blank grey while the code looked right). Check new
   tiles by size/content variety, not by HTTP 200.
 
-`scene.json` shape: `{ lat0, lon0, mx, mz, buildings, roads, waters, parks, waterLines }`.
+`scene.json` shape: `{ lat0, lon0, mx, mz, buildings, roads, waters, parks, waterLines, rupp }`.
 
 - `buildings`: `[heightMetres, ring]` — 12,195 entries
 - `roads`: `[width, points]` — 4,371 entries
 - `waters` / `parks`: plain point rings (55 / 449)
 - `waterLines`: `[width, points]` (25)
+- `rupp`: `{ name, campus, buildings, labels, ponds, lawns, paths }` — campus outline,
+  indices of the footprints inside it, `{ i, name }` labels, and the campus water/grass/
+  internal ways (used to place trees). See "RUPP campus" below.
 - Extent: lat 11.5500–11.5850, lon 104.8880–104.9500 → about 5.1 × 3.9 km
 
 `bake.js` projects to metres (equirectangular, `LAT0=11.5675`, `LON0=104.93`), drops
 footprints with area < 8 or > 20,000 m² (this is the "oversized slab" fix, and it is in
 the committed `scene.json`), and derives heights: `building:levels` where present
 (~4% of buildings), otherwise footprint-area rules in `heightFor()`.
+
+### RUPP campus
+
+`bake.js` finds the campus polygon (`amenity=university`, way `252392612`) and treats
+everything inside it separately, because the area heuristic made a one-storey hall 67 m
+tall and a four-storey library a 45 m slab:
+
+- `RUPP_FLOORS` holds curated floor counts for the named blocks (Building A/B/C/D,
+  Library, Hun Sen, IFL, CJCC, CKCC, STEM, cafeteria, meeting hall).
+- Unnamed campus footprints are clamped to 2–5 storeys by area.
+- Their indices go into `rupp.buildings`, and `rupp.labels` carries the display names
+  (the `, RUPP` suffix is stripped).
+
+`main.js` renders, all merged into the same `city` mesh with vertex colours:
+
+- a parapet band (same ring, 0.7 m) on top of each campus block;
+- a stair penthouse, water tank, up to three AC boxes and an antenna (h ≥ 16 m);
+- one dark glazing band per storey on each wall, pushed 0.08 m proud of the facade;
+- ~340 seeded trees (trunk + icosahedron canopy) that reject points inside footprints,
+  ponds or within 4.5 m of a campus path, with 7 m minimum spacing.
+
+Labels are HTML `div`s in `#labels`, positioned by `project()` each frame, capped at
+620 m, faded and de-overlapped by screen distance. They are not in the 3D scene.
+
 
 ## Rendering model
 
@@ -81,7 +108,7 @@ the committed `scene.json`), and derives heights: `building:levels` where presen
   depth becomes `+y`.
 - Every footprint is merged with `mergeGeometries` into one `Mesh` using vertex colours,
   then the source geometries are disposed. Keep that block intact.
-- Spawn: RUPP, 11.5685 / 104.8990, 90 m up, yaw `-PI/2`.
+- Spawn: over RUPP at metres (-4300, 110, -400), yaw `PI` (south), pitch `-0.30`.
 - Sky is a `BackSide` sphere with a `ShaderMaterial`; its `cloudPos` uniform must exist or
   the sky renders black (already caused one outage).
 - Map floor is a canvas composited from the 84 tiles and aligned to the real tile grid at
@@ -108,6 +135,12 @@ the committed `scene.json`), and derives heights: `building:levels` where presen
 - GitHub Pages serves LF while the working copy is CRLF: byte sizes differ by the line
   count. Compare fetched files after normalising newlines; never conclude "not deployed"
   from a size or hash mismatch alone.
+- **Mixing indexed and non-indexed geometry breaks the merge.** `ExtrudeGeometry` is
+  non-indexed, `BoxGeometry` and `CylinderGeometry` are indexed, and
+  `mergeGeometries()` rejects the mix at the first box (`geometry at index N … index
+  attribute exists among all geometries, or in none of them`), which leaves `city` null
+  and kills the module at `new THREE.Mesh(null, …)`. `paint()` therefore calls
+  `toNonIndexed()` first — keep that when adding new detail primitives.
 
 ## Deploy
 
@@ -119,13 +152,13 @@ with line endings normalised, then load the live URL and re-check brightness/con
 
 | File | Role |
 | --- | --- |
-| `index.html` | HUD, import map, page shell |
-| `main.js` | scene, sky, floor texture, merged buildings, landmarks, fly camera |
-| `bake.js` | `city.json` → `scene.json` (projection, area filter, heights) |
+| `index.html` | HUD, label layer, import map, page shell |
+| `main.js` | scene, sky, floor texture, merged city + campus detail, labels, fly camera |
+| `bake.js` | `city.json` → `scene.json` (projection, area filter, heights, RUPP campus) |
 | `bake-tiles.js` | downloads the z16 tile grid |
 | `data/city.json` | raw Overpass export |
 | `data/scene.json` | baked scene the viewer fetches |
-| `data/tiles/`, `data/tiles.json` | 84 PNG tiles + grid coordinates |
+| `data/tiles/`, `data/tiles.json` | 84 JPG tiles + grid coordinates |
 | `run-game.bat` | server + browser launcher |
 | `STATE.md` | historical build notes; lags the code — trust `main.js` |
 
@@ -138,6 +171,7 @@ with line endings normalised, then load the live URL and re-check brightness/con
 | Footprint↔imagery alignment | verified, sub-pixel to ~2 px |
 | Five landmark primitives | working |
 | Fly + pointer-lock + touch controls | working |
+| RUPP campus detail (heights, windows, roofs, trees, labels) | working |
 | Area filter (bake-time) | working and deployed |
 | Loading overlay | removed |
 | Night mode / window strips | **removed** — see failure history |
@@ -147,3 +181,4 @@ with line endings normalised, then load the live URL and re-check brightness/con
 1. Night windows done properly: per-building placement or a shader on world Y, not origin-centred planes.
 2. Landmarks with real silhouettes instead of boxes/cones.
 3. Drivable car with chase camera; collision against footprints.
+4. Water surface on the campus ponds and the river (currently only the satellite texture).
