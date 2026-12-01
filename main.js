@@ -110,7 +110,20 @@ scene.add(apron);
 
 // ---------- buildings ----------
 const geos = [];
-const tmpColor = new THREE.Color();
+const wallColor = new THREE.Color();
+const roofColor = new THREE.Color();
+
+// Muted Phnom Penh palette: painted walls, terracotta / metal / concrete roofs.
+const WALLS = [
+  0xf3ede2, 0xe8e0d1, 0xdcd3c2, 0xf7f4ed, 0xd5ccbc,
+  0xc9c1b2, 0xeadec8, 0xdfe4d9, 0xd2dde3, 0xe3d6c8,
+];
+const ROOFS = [
+  0xb5543f, 0xc06450, 0x9e4636, 0xa8624e, 0xc98f6a,
+  0x8b8d90, 0x74797d, 0x5f8e8b, 0x6d8296, 0xc9cdd0,
+];
+// Taller blocks read as glass and concrete instead of painted shophouse walls.
+const GLASS = new THREE.Color(0x9fb2c4);
 
 for (const [h, ring] of data.buildings) {
   if (ring.length < 3 || h < 2) continue;
@@ -118,14 +131,25 @@ for (const [h, ring] of data.buildings) {
   const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 });
   g.rotateX(-Math.PI / 2);
 
-  const v = 0.8 + ((Math.abs(Math.round(ring[0][0] * 7 + ring[0][1] * 13)) % 100) / 100) * 0.2;
-  tmpColor.setRGB(0.62 * v, 0.63 * v, 0.65 * v);
+  const seed = Math.abs(Math.round(ring[0][0] * 7 + ring[0][1] * 13));
+  wallColor.setHex(WALLS[seed % WALLS.length]);
+  roofColor.setHex(ROOFS[(seed >> 3) % ROOFS.length]);
+
+  const tint = h > 45 ? Math.min(0.45, (h - 45) / 150) : 0;
+  if (tint > 0) wallColor.lerp(GLASS, tint);
+  const jitter = 0.94 + ((seed % 11) / 100);
+  wallColor.multiplyScalar(jitter);
+  roofColor.multiplyScalar(jitter);
+
   const count = g.attributes.position.count;
+  const nrm = g.attributes.normal;
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    colors[i * 3] = tmpColor.r;
-    colors[i * 3 + 1] = tmpColor.g;
-    colors[i * 3 + 2] = tmpColor.b;
+    // roof caps get the roof colour, walls keep the wall colour
+    const c = nrm.getY(i) > 0.6 ? roofColor : wallColor;
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geos.push(g);
