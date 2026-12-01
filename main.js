@@ -213,6 +213,64 @@ scene.add(roadMesh);
 roadGeos.forEach((g) => g.dispose());
 console.log('roads:', data.roads.length, 'verts:', roadMesh.geometry.attributes.position.count);
 
+// ---------- RUPP ground ----------
+// The satellite is only z16, so it goes soft at eye level. The campus gets its own
+// ground layer: a soft green wash over the boundary (the photo still shows through),
+// the lawns and ponds on top, and the footways from the road pass above those.
+const campusShape = (ring) => {
+  const pts = ring.slice();
+  const last = pts[pts.length - 1];
+  if (pts.length > 3 && Math.hypot(pts[0][0] - last[0], pts[0][1] - last[1]) < 0.01) pts.pop();
+  return new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+};
+
+if (rupp && rupp.campus && rupp.campus.length >= 3) {
+  const base = new THREE.Mesh(
+    new THREE.ShapeGeometry(campusShape(rupp.campus)),
+    new THREE.MeshLambertMaterial({
+      color: 0x87956b,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    })
+  );
+  base.rotation.x = -Math.PI / 2;
+  base.position.y = 0.05;
+  base.renderOrder = 2;
+  scene.add(base);
+
+  const groundGeos = [];
+  const flatPatch = (ring, y, color) => {
+    const g = new THREE.ShapeGeometry(campusShape(ring));
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, y, 0);
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = color.r;
+      col[i * 3 + 1] = color.g;
+      col[i * 3 + 2] = color.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    groundGeos.push(g);
+  };
+
+  const LAWN = new THREE.Color(0x6f8b4c);
+  const WATER = new THREE.Color(0x35636a);
+  for (const r of rupp.lawns || []) if (r.length >= 3) flatPatch(r, 0.06, LAWN);
+  for (const r of rupp.ponds || []) if (r.length >= 3) flatPatch(r, 0.07, WATER);
+
+  if (groundGeos.length) {
+    const ground = new THREE.Mesh(
+      mergeGeometries(groundGeos, false),
+      new THREE.MeshLambertMaterial({ vertexColors: true })
+    );
+    scene.add(ground);
+    groundGeos.forEach((g) => g.dispose());
+    console.log('campus ground:', rupp.lawns.length, 'lawns,', rupp.ponds.length, 'ponds');
+  }
+}
+
 // ---------- buildings ----------
 const geos = [];
 const wallColor = new THREE.Color();
@@ -221,7 +279,7 @@ const roofColor = new THREE.Color();
 // Muted Phnom Penh palette: painted walls, terracotta / metal / concrete roofs.
 const WALLS = [
   0xf3ede2, 0xe8e0d1, 0xdcd3c2, 0xf7f4ed, 0xd5ccbc,
-  0xc9c1b2, 0xeadec8, 0xdfe4d9, 0xd2dde3, 0xe3d6c8,
+  0xc9c1b2, 0xeadec8, 0xefe7cf, 0xe7e2d2, 0xe3d6c8,
 ];
 const ROOFS = [
   0xb5543f, 0xc06450, 0x9e4636, 0xa8624e, 0xc98f6a,
@@ -229,6 +287,15 @@ const ROOFS = [
 ];
 // Taller blocks read as glass and concrete instead of painted shophouse walls.
 const GLASS = new THREE.Color(0x9fb2c4);
+
+// RUPP's blocks are cream / yellowish-white with grey tiled roofs, not the pale
+// grey the generic palette gives them.
+const RUPP_WALLS = [
+  0xf3e7c6, 0xeee0b8, 0xf7efd9, 0xe9d9b0, 0xf1e4c0, 0xe4d2a6, 0xf5ead0,
+];
+const RUPP_ROOFS = [
+  0x8f9295, 0x9aa0a2, 0x7b8084, 0xa8a39a, 0xb06a52, 0x8d8477,
+];
 
 // ---------- detail helpers (all merged into the same mesh) ----------
 const paint = (g0, c) => {
@@ -378,7 +445,7 @@ const addCampusTrees = () => {
   const paths = (rupp.paths || []).map((p) => p[1]);
 
   const rand = mulberry32(20261130);
-  const CELL = 7;
+  const CELL = 6;
   const grid = new Map();
   const near = (x, z) => {
     const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
@@ -386,7 +453,7 @@ const addCampusTrees = () => {
       for (let j = -1; j <= 1; j++) {
         const bucket = grid.get((gx + i) + ',' + (gz + j));
         if (!bucket) continue;
-        for (const [px2, pz2] of bucket) if (Math.hypot(px2 - x, pz2 - z) < 7) return true;
+        for (const [px2, pz2] of bucket) if (Math.hypot(px2 - x, pz2 - z) < 6) return true;
       }
     }
     return false;
@@ -401,7 +468,7 @@ const addCampusTrees = () => {
   const bark = new THREE.Color(0x6b5844);
   let placed = 0;
 
-  for (let tries = 0; tries < 30000 && placed < 340; tries++) {
+  for (let tries = 0; tries < 40000 && placed < 480; tries++) {
     const x = minx + rand() * (maxx - minx);
     const z = minz + rand() * (maxz - minz);
     if (!insideRing(campus, x, z)) continue;
@@ -439,8 +506,14 @@ for (let bi = 0; bi < data.buildings.length; bi++) {
   g.rotateX(-Math.PI / 2);
 
   const seed = Math.abs(Math.round(ring[0][0] * 7 + ring[0][1] * 13));
-  wallColor.setHex(WALLS[seed % WALLS.length]);
-  roofColor.setHex(ROOFS[(seed >> 3) % ROOFS.length]);
+  const inCampus = campusSet.has(bi);
+  if (inCampus) {
+    wallColor.setHex(RUPP_WALLS[seed % RUPP_WALLS.length]);
+    roofColor.setHex(RUPP_ROOFS[(seed >> 3) % RUPP_ROOFS.length]);
+  } else {
+    wallColor.setHex(WALLS[seed % WALLS.length]);
+    roofColor.setHex(ROOFS[(seed >> 3) % ROOFS.length]);
+  }
 
   const tint = h > 45 ? Math.min(0.45, (h - 45) / 150) : 0;
   if (tint > 0) wallColor.lerp(GLASS, tint);

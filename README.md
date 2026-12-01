@@ -56,9 +56,17 @@ section into `scene.json`:
 - `ponds`, `lawns`, `paths` — the campus water, grass and internal ways, used to keep
   trees off the ponds and paths.
 
+The campus also gets its own **ground layer**, because the z16 satellite goes soft at eye
+level: a 90% green wash over the whole boundary, the OSM lawns and ponds on top of it
+(lighter green / dark teal), and the footways from the road pass above those. The wash is
+translucent, so the photo still shows through as texture.
+
+Campus blocks use a separate cream/yellowish-white wall palette (they are painted cream in
+reality, not the grey the generic palette gave them) with grey tiled roofs.
+
 `main.js` adds, all merged into the same single mesh: a parapet band, stair penthouse,
 water tank, AC boxes and an antenna per campus block, one dark glazing band per storey on
-each wall, and ~340 seeded trees that avoid footprints, ponds and paths. Labels are plain
+each wall, and ~480 seeded trees that avoid footprints, ponds and paths. Labels are plain
 HTML positioned by `project()` in `tick()`, capped at 620 m and de-overlapped.
 
 ## How the city is made

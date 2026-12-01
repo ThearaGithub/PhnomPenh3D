@@ -94,8 +94,17 @@ tall and a four-storey library a 45 m slab:
 - a parapet band (same ring, 0.7 m) on top of each campus block;
 - a stair penthouse, water tank, up to three AC boxes and an antenna (h ≥ 16 m);
 - one dark glazing band per storey on each wall, pushed 0.08 m proud of the facade;
-- ~340 seeded trees (trunk + icosahedron canopy) that reject points inside footprints,
-  ponds or within 4.5 m of a campus path, with 7 m minimum spacing.
+- ~480 seeded trees (trunk + icosahedron canopy) that reject points inside footprints,
+  ponds or within 4.5 m of a campus path, with 6 m minimum spacing.
+
+Campus blocks also use `RUPP_WALLS` (cream / yellowish-white, matching the painted
+facades) and `RUPP_ROOFS` (grey tile) instead of the generic shophouse palette.
+
+The campus gets its own ground layer because z16 imagery goes soft at eye level:
+a `ShapeGeometry` of the campus ring at `y=0.05`, colour `0x87956b`, opacity 0.9,
+`depthWrite: false`; then opaque lawn patches (`0x6f8b4c`) and ponds (`0x35636a`) at
+y=0.06/0.07, with the road pass at 0.12 above them. Rings from OSM repeat their first
+point at the end — `campusShape()` drops it before triangulating.
 
 Labels are HTML `div`s in `#labels`, positioned by `project()` each frame, capped at
 620 m, faded and de-overlapped by screen distance. They are not in the 3D scene.
